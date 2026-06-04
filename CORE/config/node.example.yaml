@@ -1,0 +1,66 @@
+# =============================================================================
+# CORE/config/node.example.yaml
+# Per-node profile. Copy to /etc/edge-ai/node.yaml on each Pi (provision.sh
+# does this for you) and edit. This single file is what makes a node unique;
+# everything else comes from CORE. Designed to scale to a whole fleet.
+# =============================================================================
+
+node:
+  # Short unique id. Becomes the hostname and the MQTT client id.
+  id: "pi-node-01"
+  # Human label shown on the dashboard.
+  name: "First Flash"
+  # Free-form role tag(s) so the fleet can target work by capability.
+  roles: ["slm", "mesh-gateway", "dashboard"]
+  # Physical location / notes.
+  location: "desk"
+
+# Which CORE modules to install/enable on this node. Flip to false to skip.
+modules:
+  base_system:   true     # apt updates, tools, hardening basics
+  ollama:        true     # easy local SLM runtime (REST API on :11434)
+  llamacpp:      true     # lightweight/fast inference, full quant control
+  meshtastic:    true     # LoRa mesh (meshtasticd daemon + python CLI)
+  mqtt_broker:   true     # Mosquitto: fleet coordination backbone
+  fleet_agent:   true     # heartbeat/telemetry/learning sync over MQTT
+  dashboard:     true     # local web UI on :8080
+  github_sync:   true     # pull/push project + learnings to a git repo
+  mesh_ai:       true     # offline AI assistant reachable over the LoRa mesh
+
+# ---- SLM -------------------------------------------------------------------
+slm:
+  # Models to pull on first provision (Ollama names). Pi 5 8GB handles these.
+  ollama_models:
+    - "qwen2.5:3b"        # strong small generalist, good on ARM
+    - "llama3.2:1b"       # fast fallback for low-latency tasks
+  default_model: "qwen2.5:3b"
+  # Optional GGUF to fetch for llama.cpp (leave blank to skip).
+  llamacpp_gguf_url: ""
+
+# ---- Mesh ------------------------------------------------------------------
+mesh:
+  region: "US"            # set to your LoRa region: US, EU_868, EU_433, ANZ, ...
+  channel_name: "edgeai"  # shared fleet channel
+  # PSK is set interactively on the device; never commit a real key here.
+  role: "CLIENT"          # CLIENT | ROUTER | REPEATER | GATEWAY
+  # If this node bridges mesh<->MQTT, set true (one or two gateways per fleet).
+  mqtt_gateway: true
+
+  # ---- Mesh-AI bridge (the "cooler feature") -------------------------------
+  # How the Pi reaches the mesh:
+  #   mqtt  -> your standalone Meshtastic devices uplink to this Pi's broker
+  #            (no radio wired to the Pi). Default for the first flash.
+  #   usb   -> a Meshtastic radio is plugged into the Pi over USB.
+  #   both  -> run both transports at once.
+  bridge_mode: "mqtt"
+  channel_index: 0           # which channel index to listen/reply on
+  mqtt_root_topic: "msh"     # Meshtastic's MQTT root (matches device config)
+  # Auto-answer mesh messages that start with the trigger word using the SLM.
+  ai_autoreply: true
+  ai_trigger: "ai"           # "ai: <question>" / "@ai ..." / "/ai ..."
+  ai_system_prompt: "You are a helpful assistant reachable over a LoRa mesh radio. Answer in one or two short sentences. Be concise; bandwidth is tiny."
+
+# ---- Fleet / coordination --------------------------------------------------
+fleet:
+  # Address of the fleet MQTT broker. For a single node, "localhost".
+  # For a fleet, point all nodes at one broke

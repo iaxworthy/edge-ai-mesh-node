@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Edge AI Node</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#131a23; --panel2:#0f151d; --line:#1f2a36;
+    --txt:#e6edf3; --dim:#8b9bb0; --accent:#4fd1c5; --warn:#f6c453; --bad:#f87171;
+    --good:#56d364; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;
+       background:var(--bg);color:var(--txt)}
+  header{display:flex;align-items:center;gap:14px;padding:18px 22px;
+         border-bottom:1px solid var(--line);background:var(--panel2)}
+  header h1{font-size:18px;margin:0;font-weight:600}
+  .pill{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
+  .grid{display:grid;gap:16px;padding:20px;max-width:1200px;margin:0 auto;
+        grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+        padding:16px 18px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;
+           color:var(--dim);margin:0 0 12px}
+  .stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .stat:last-child{border-bottom:none}
+  .stat b{font-weight:600}
+  .bar{height:8px;border-radius:6px;background:var(--panel2);overflow:hidden;margin-top:4px}
+  .bar>span{display:block;height:100%;background:var(--accent)}
+  .peer{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .peer:last-child{border-bottom:none}
+  .roles{display:flex;gap:5px;flex-wrap:wrap}
+  .role{font-size:10px;padding:2px 7px;border-radius:6px;background:var(--panel2);color:var(--dim)}
+  .muted{color:var(--dim);font-size:13px}
+  select,textarea,button{font:inherit;color:var(--txt);background:var(--panel2);
+        border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  textarea{width:100%;resize:vertical;min-height:64px;margin-top:8px}
+  button{cursor:pointer;background:var(--accent);color:#06231f;border:none;font-weight:600}
+  button:disabled{opacity:.5;cursor:wait}
+  .chatlog{margin-top:12px;background:var(--panel2);border:1px solid var(--line);
+           border-radius:8px;padding:10px;min-height:60px;white-space:pre-wrap;font-size:14px}
+  .row{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .feed{max-height:240px;overflow:auto}
+  .feed .item{padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .feed .item .t{color:var(--dim);font-size:11px}
+  footer{padding:16px 22px;color:var(--dim);font-size:12px;text-align:center}
+  code{background:var(--panel2);padding:1px 6px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="liveDot" style="background:var(--dim)"></span>
+  <h1 id="nodeName">Edge AI Node</h1>
+  <span class="pill" id="nodeIp">—</span>
+  <span class="pill" id="nodeRoles">—</span>
+  <span class="pill" style="margin-left:auto" id="clock">—</span>
+</header>
+
+<div class="grid">
+
+  <!-- This node -->
+  <section class="card">
+    <h2>This node</h2>
+    <div class="stat"><span>CPU</span><b id="cpu">—</b></div>
+    <div class="bar"><span id="cpuBar" style="width:0%"></span></div>
+    <div class="stat"><span>Memory</span><b id="mem">—</b></div>
+    <div class="bar"><span id="memBar" style="width:0%"></span></div>
+    <div class="stat"><span>Temp</span><b id="temp">—</b></div>
+    <div class="stat"><span>Load (1m)</span><b id="load">—</b></div>
+    <div class="stat"><span>Uptime</span><b id="uptime">—</b></div>
+  </section>
+
+  <!-- Local SLM -->
+  <section class="card">
+    <h2>Local model</h2>
+    <div class="row">
+      <select id="model" style="flex:1"></select>
+      <button id="refreshModels" title="Reload models">↻</button>
+    </div>
+    <textarea id="prompt" placeholder="Ask the local model…"></textarea>
+    <div class="row"><button id="send">Send</button>
+      <span class="muted" id="chatHint">runs on-device via Ollama</span></div>
+    <div class="chatlog" id="chatlog">—</div>
+  </section>
+
+  <!-- Fleet -->
+  <section class="card">
+    <h2>Fleet <span class="muted" id="peerCount"></span></h2>
+    <div id="peers"><div class="muted">No peers seen yet. Other nodes appear here once they join the broker.</div></div>
+  </section>
+
+  <!-- Shared learnings -->
+  <section class="card">
+    <h2>Shared learnings</h2>
+    <div class="feed" id="learnings"><div class="muted">Nothing shared yet.</div></div>
+  </section>
+
+  <!-- Plans -->
+  <section class="card">
+    <h2>Coordinated plans</h2>
+    <div class="feed" id="plans"><div class="muted">No active plans.</div></div>
+  </section>
+
+  <!-- Mesh (LoRa) -->
+  <section class="card" style="grid-column:1/-1">
+    <h2>Mesh <span class="muted" id="meshStats"></span></h2>
+    <div class="feed" id="meshlog" style="max-height:280px">
+      <div class="muted">No mesh traffic yet. Text the node from a Meshtastic device:
+        <code>ai: your question</code></div>
+    </div>
+    <div class="row">
+      <input id="meshText" placeholder="Send a message to the mesh…"
+             style="flex:1;font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px" />
+      <button id="meshSend">Send</button>
+    </div>
+    <div class="row"><span class="muted" id="meshNodes">No mesh nodes seen.</span></div>
+  </section>
+
+</div>
+
+<footer>
+  Edge AI fleet dashboard · data refreshes every 5s · served on-device.
+  Embed anywhere via <code>&lt;iframe&gt;</code> — it's a single static page.
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmtUptime = s => {
+  if(s==null) return "—";
+  const d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+  return (d?d+"d ":"")+(h?h+"h ":"")+m+"m";
+};
+const pct = v => v==null? "—" : v.toFixed(0)+"%";
+
+async function jget(u){ const r=await fetch(u); return r.json(); }
+
+async function refreshStatus(){
+  try{
+    const s = await jget("/api/status");
+    $("liveDot").style.background = s.online ? "var(--good)":"var(--bad)";
+    $("nodeName").textContent = s.name || s.id || "Edge AI Node";
+    $("nodeIp").textContent = s.ip || "—";
+    $("nodeRoles").textContent = (s.roles||[]).join(" · ") || "—";
+    const t = s.telemetry||{};
+    $("cpu").textContent = pct(t.cpu_pct);
+    $("cpuBar").style.width = (t.cpu_pct||0)+"%";
+    $("mem").textContent = pct(t.mem_pct) + (t.mem_used_mb? ` (${t.mem_used_mb}MB)`:"");
+    $("memBar").style.width = (t.mem_pct||0)+"%";
+    $("temp").textContent = t.temp_c!=null ? t.temp_c+" °C":"—";
+    $("load").textContent = t.load1!=null ? t.load1 : "—";
+    $("uptime").textContent = fmtUptime(t.uptime_s);
+  }catch(e){ $("liveDot").style.background="var(--bad)"; }
+}
+
+async function refreshFleet(){
+  try{
+    const f = await jget("/api/fleet");
+    const peers = f.peers||{};
+    const ids = Object.keys(peers);
+    $("peerCount").textContent = ids.length? `(${ids.length})`:"";
+    $("peers").innerHTML = ids.length ? ids.map(id=>{
+      const p=peers[id]; const on=p.online!==false;
+      const t=p.telemetry||{};
+      return `<div class="peer">
+        <div><span class="dot" style="background:${on?'var(--good)':'var(--bad)'}"></span>
+          <b>${p.name||id}</b>
+          <div class="roles">${(p.roles||[]).map(r=>`<span class="role">${r}</span>`).join("")}</div>
+        </div>
+        <div class="muted" style="text-align:right">
+          ${p.ip||""}<br>${t.temp_c!=null?t.temp_c+'°C · ':''}${pct(t.cpu_pct)} cpu</div>
+      </div>`;
+    }).join("") : '<div class="muted">No peers seen yet.</div>';
+
+    const L=f.learnings||[];
+    $("learnings").innerHTML = L.length ? L.map(x=>{
+      const d=typeof x.data==='object'?JSON.stringify(x.data):x.data;
+      return `<div class="item"><div>${(x.topic||'').replace('learnings/','')}</div>
+        <div class="muted">${d}</div><div class="t">${x.ts||''}</div></div>`;
+    }).join("") : '<div class="muted">Nothing shared yet.</div>';
+
+    const P=f.plans||{};
+    const pk=Object.keys(P);
+    $("plans").innerHTML = pk.length ? pk.map(k=>{
+      const v=P[k]; const d=typeof v.data==='object'?JSON.stringify(v.data):v.data;
+      return `<div class="item"><div>${k.replace('plans/','')}</div>
+        <div class="muted">${d}</div><div class="t">${v.ts||''}</div></div>`;
+    }).join("") : '<div class="muted">No active plans.</div>';
+  }catch(e){}
+}
+
+async function refreshMesh(){
+  try{
+    const m = await jget("/api/mesh");
+    const s = m.stats||{};
+    $("meshStats").textContent =
+      `· in ${s.received||0} · ai ${s.ai_replies||0} · out ${s.sent||0}`;
+    const msgs = m.messages||[];
+    const tag = d => d==="ai" ? "🤖 ai" : d==="out" ? "→ me" : "← "+ "mesh";
+    $("meshlog").innerHTML = msgs.length ? msgs.slice(-40).map(x=>{
+      const who = x.dir==="in" ? (x.from||"node") : (x.dir==="ai"?"AI re

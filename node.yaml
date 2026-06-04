@@ -1,0 +1,82 @@
+# =============================================================================
+# PROJECT-01-FIRST-FLASH / node.yaml
+# The profile for your very first edge-AI flash. This is the ONLY file that
+# makes this Pi unique -- everything else comes from ../CORE.
+#
+# Hardware : Raspberry Pi 5, 8GB
+# OS       : Raspberry Pi OS Lite (64-bit, Bookworm) -- headless
+# Role     : self-contained SLM node + mesh AI + MQTT hub + dashboard
+#
+# Provision it on the Pi with:
+#   sudo /opt/edge-ai/CORE/scripts/provision.sh /path/to/this/node.yaml
+# (the README walks through getting CORE onto the Pi first).
+# =============================================================================
+
+node:
+  id: "pi-edge-01"          # becomes hostname -> reach it at pi-edge-01.local
+  name: "First Flash"
+  roles: ["slm", "mesh-gateway", "mqtt-hub", "dashboard"]
+  location: "desk"
+
+# This node does everything itself (it is its own fleet of one for now).
+modules:
+  base_system:   true       # updates, tools, mDNS, ufw, zram (good on 8GB)
+  ollama:        true       # local SLM runtime, REST API on :11434
+  llamacpp:      true       # build from source for quant/perf experiments
+  meshtastic:    true       # CLI + (optional) meshtasticd daemon
+  mqtt_broker:   true       # THIS Pi is the broker your mesh devices uplink to
+  fleet_agent:   true       # heartbeat/telemetry -> dashboard
+  dashboard:     true       # web UI on :8080
+  github_sync:   true       # installed, but disabled until you set a repo (below)
+  mesh_ai:       true       # <- the cooler feature: AI assistant over LoRa
+
+# ---- SLM -------------------------------------------------------------------
+# Pi 5 / 8GB comfortably runs a 3B at Q4 plus a 1B for snappy replies.
+# OLLAMA_MAX_LOADED_MODELS=1 (set by CORE) keeps RAM in check.
+slm:
+  ollama_models:
+    - "qwen2.5:3b"          # main generalist, strong on ARM
+    - "llama3.2:1b"         # fast, low-latency fallback / mesh replies
+  default_model: "qwen2.5:3b"
+  llamacpp_gguf_url: ""     # leave blank; grab a GGUF by hand to experiment
+
+# ---- Mesh ------------------------------------------------------------------
+# Your Meshtastic devices already run the firmware; nothing is wired to the Pi.
+# So the Pi reaches the mesh over MQTT: point your devices' MQTT uplink at this
+# Pi (see README) and they'll feed traffic to the bridge + dashboard.
+mesh:
+  region: "US"              # <-- CHANGE to your LoRa region (US, EU_868, EU_433, ANZ, ...)
+  channel_name: "edgeai"    # must match the channel on your devices
+  role: "CLIENT"
+  mqtt_gateway: true
+
+  bridge_mode: "usb"        # usb: Heltec V3 tethered to the Pi over USB serial
+  serial_port: "/dev/ttyUSB0"  # the CP210x (Heltec); pin it so it's unambiguous
+  channel_index: 1          # your private "Snacks" channel (dashboard sends here)
+  reply_mode: "channel"     # "channel" = answers in the chat | "dm" = reliable DM
+  mqtt_root_topic: "msh"
+  ai_autoreply: true
+  ai_trigger: "ai"          # text "ai: <question>" on the channel to ask the SLM
+  ai_system_prompt: "You are a helpful assistant reachable over a LoRa mesh radio. Answer in one or two short sentences. Be concise; bandwidth is tiny."
+
+# ---- Fleet / coordination --------------------------------------------------
+fleet:
+  broker_host: "localhost"  # this Pi runs its own broker
+  broker_port: 1883
+  namespace: "fleet/edgeai"
+  heartbeat_seconds: 30
+  subscribe:
+    - "plans/#"
+    - "learnings/#"
+    - "commands/all"
+    - "commands/pi-edge-01"
+
+# ---- Dashboard -------------------------------------------------------------
+dashboard:
+  port: 8080
+  bind: "0.0.0.0"           # reach it from your laptop at pi-edge-01.local:8080
+
+# ---- GitHub sync (PLACEHOLDER) ---------------------------------------------
+# Sync is installed but stays idle until you set a real repo URL here, then
+# re-run provision.sh. PROJECT-02 (desktop hub) will build remote control on
+# top of this. To enable:

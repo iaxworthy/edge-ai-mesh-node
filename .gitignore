@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Local / machine-specific overrides and secrets (never commit real keys/PSKs)
+*.local.yaml
+*.local.yml
+.env
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini
